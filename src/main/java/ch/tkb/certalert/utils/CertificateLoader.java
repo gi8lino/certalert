@@ -1,6 +1,5 @@
 package ch.tkb.certalert.utils;
 
-import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -37,11 +36,11 @@ public final class CertificateLoader {
       throws IOException, CertificateException {
     Path normalized = Paths.get(path).toAbsolutePath().normalize();
 
-    if (!Files.exists(normalized) || !Files.isRegularFile(normalized)) {
+    if (!Files.isRegularFile(normalized)) {
       throw new IllegalArgumentException("Certificate file does not exist: " + normalized);
     }
 
-    try (InputStream in = new FileInputStream(normalized.toFile())) {
+    try (InputStream in = Files.newInputStream(normalized)) {
       CertificateFactory factory = CertificateFactory.getInstance("X.509");
       Collection<? extends Certificate> certs = factory.generateCertificates(in);
 
@@ -56,19 +55,5 @@ public final class CertificateLoader {
 
       return result;
     }
-  }
-
-  /**
-   * Loads the first X.509 certificate from the file. Intended for single-certificate PEM or CRT
-   * files.
-   *
-   * @param path the file path to load
-   * @return the first {@link X509Certificate} found in the file
-   * @throws IOException if the file is missing or unreadable
-   * @throws CertificateException if the content cannot be parsed as an X.509 certificate
-   */
-  public static X509Certificate load(String path) throws IOException, CertificateException {
-    List<X509Certificate> certificates = loadAll(path);
-    return certificates.get(0);
   }
 }
