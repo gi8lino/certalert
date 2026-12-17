@@ -19,6 +19,10 @@ import org.springframework.stereotype.Component;
 @Component
 public class CertificateMetricsPublisher {
 
+  private final Map<CertificateIdentity, MetricState> starts = new HashMap<>();
+  private final Map<CertificateIdentity, MetricState> keySizes = new HashMap<>();
+  private final Map<CertificateIdentity, MetricState> authorities = new HashMap<>();
+  private final Map<CertificateIdentity, MetricState> selfSigned = new HashMap<>();
   private final MeterRegistry meterRegistry;
 
   /** Holds registered expiration metrics keyed by certificate identity. */
@@ -39,11 +43,48 @@ public class CertificateMetricsPublisher {
   public synchronized void publish(Collection<CertificateInfo> certificates) {
     Set<CertificateIdentity> active = new HashSet<>();
     Set<CertificateIdentity> expiring = new HashSet<>();
+    Set<CertificateIdentity> knownStarts = new HashSet<>(),
+        knownSizes = new HashSet<>(),
+        details = new HashSet<>();
     Instant now = Instant.now();
 
     for (CertificateInfo info : certificates) {
       CertificateIdentity id = CertificateIdentity.from(info);
       active.add(id);
+      if (info.getNotBefore() != null) {
+        knownStarts.add(id);
+        update(
+            starts,
+            id,
+            "certalert_certificate_not_before_seconds",
+            "Validity start in epoch seconds",
+            info.getNotBefore().getEpochSecond());
+      }
+      var metadata = info.getMetadata();
+      if (metadata != null) {
+        details.add(id);
+        update(
+            authorities,
+            id,
+            "certalert_certificate_is_ca",
+            "Certificate authority flag",
+            metadata.certificateAuthority() ? 1 : 0);
+        update(
+            selfSigned,
+            id,
+            "certalert_certificate_self_signed",
+            "Self-signed certificate flag",
+            metadata.selfSigned() ? 1 : 0);
+        if (metadata.publicKeyBits() != null) {
+          knownSizes.add(id);
+          update(
+              keySizes,
+              id,
+              "certalert_certificate_public_key_bits",
+              "Public key size in bits",
+              metadata.publicKeyBits());
+        }
+      }
       double invalid = info.getStatus() == CertificateInfo.Status.VALID ? 0 : 1;
       update(
           certValidityMetrics,
@@ -58,6 +99,10 @@ public class CertificateMetricsPublisher {
       }
     }
 
+    removeInactive(starts, knownStarts);
+    removeInactive(keySizes, knownSizes);
+    removeInactive(authorities, details);
+    removeInactive(selfSigned, details);
     removeInactive(certValidityMetrics, active);
     removeInactive(certExpirationMetrics, expiring);
     removeInactive(certDaysRemainingMetrics, expiring);

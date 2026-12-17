@@ -14,6 +14,19 @@ import org.junit.jupiter.api.Test;
 
 class CertificateCollectorTest {
   @Test
+  void removesMetadataMetricsOnFailure() {
+    var registry = new SimpleMeterRegistry();
+    var publisher = new CertificateMetricsPublisher(registry);
+    publisher.publish(
+        CertificateReader.read(
+            new CertificateEntry("test", "tests/certs/pem/single.pem", "pem", null),
+            Instant.now()));
+    assertThat(registry.get("certalert_certificate_public_key_bits").gauge().value()).isPositive();
+    publisher.publish(List.of());
+    assertThat(registry.getMeters()).isEmpty();
+  }
+
+  @Test
   void exposesPublicMetadata() {
     var info =
         CertificateReader.read(

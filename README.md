@@ -128,6 +128,10 @@ The example [PrometheusRule](deploy/kubernetes/prometheus-rules.example.yaml) co
 - `certalert_certificate_days_remaining`: days until expiry.
 - `certalert_certificate_validity`: `0` for valid and `1` for invalid or expired.
 
+- `certalert_certificate_not_before_seconds` gives the validity start timestamp.
+- `certalert_certificate_public_key_bits` gives the key size when available.
+- `certalert_certificate_is_ca` and `certalert_certificate_self_signed` are boolean gauges (1 means true).
+
 All metrics use the labels `certificate_name`, `alias`, `path`, and `type`.
 
 ## Contributing
