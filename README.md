@@ -5,7 +5,7 @@
 [![build](https://github.com/gi8lino/certalert/actions/workflows/release.yml/badge.svg)](https://github.com/gi8lino/certalert/actions/workflows/release.yml)
 [![license](https://img.shields.io/github/license/gi8lino/certalert.svg?style=flat-square)](LICENSE)
 
-CertAlert monitors configured X.509 certificates and Java keystores. It provides a dashboard at `/` and Prometheus metrics at `/metrics`.
+CertAlert is a lightweight X.509 inventory and monitoring exporter for files, Java keystores and optional remote TLS endpoints. It provides a dashboard at `/` and Prometheus metrics at `/metrics`.
 
 ## Use it
 
@@ -117,6 +117,18 @@ CertAlert builds a new certificate snapshot on every polling interval.
 - A certificate can be `EXPIRED`, `NOT_YET_VALID`, `MISSING_CERTIFICATE`, or `LOAD_FAILED`; the latter three use the dashboard error state.
 
 The example [PrometheusRule](deploy/kubernetes/prometheus-rules.example.yaml) contains warning, urgent-expiry, expired, and invalid-certificate alerts.
+
+## Remote TLS endpoints
+
+Add an entry under `certalert.certificates` to observe the chain presented by a direct TLS listener.
+
+```yaml
+- name: gateway
+  type: tls
+  path: gateway.example.org:443
+```
+
+Use a DNS name for SNI or a bracketed IPv6 address with an explicit port. Only configure endpoints you intend to contact. Each scan opens a fresh connection with five-second connect and read timeouts and stops at certificate verification. The peer may log an aborted handshake. This records even expired and self-signed certificates without sending application data, checking hostname or establishing trust. STARTTLS is unsupported.
 
 ## Certificate inventory
 

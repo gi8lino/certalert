@@ -14,6 +14,33 @@ import org.junit.jupiter.api.Test;
 
 class CertificateCollectorTest {
   @Test
+  void acceptsOnlyExplicitTlsEndpoints() {
+    var endpoint = TlsCertificateReader.endpoint("gateway.example:8443");
+    assertThat(endpoint.getHost()).isEqualTo("gateway.example");
+    assertThat(endpoint.getPort()).isEqualTo(8443);
+    assertThat(TlsCertificateReader.endpoint("[::1]:443").getPort()).isEqualTo(443);
+    assertThat(
+            CertificateReader.read(
+                    new CertificateEntry("test", "gateway.example:443/path", "tls", null),
+                    Instant.now())
+                .getFirst()
+                .getStatus())
+        .isEqualTo(Status.LOAD_FAILED);
+  }
+
+  @Test
+  void observerNeverAcceptsAnUnverifiedChain() throws Exception {
+    var chain =
+        CertificateLoader.loadAll("tests/certs/pem/single.pem")
+            .toArray(java.security.cert.X509Certificate[]::new);
+    var observer = new TlsCertificateReader.ChainObserver();
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> observer.checkServerTrusted(chain, "RSA"))
+        .isInstanceOf(java.security.cert.CertificateException.class)
+        .hasMessage("Certificate observation complete");
+  }
+
+  @Test
   void detectsChangedFingerprintOnly() throws Exception {
     var certificates = CertificateLoader.loadAll("tests/certs/crt/multiple.crt");
     var entry = new CertificateEntry("test", "sample.jks", "jks", null);

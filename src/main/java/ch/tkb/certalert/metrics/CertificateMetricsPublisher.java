@@ -49,7 +49,7 @@ public class CertificateMetricsPublisher {
     this.meterRegistry = meterRegistry;
   }
 
-  /** Reconciles registered metrics with the certificates observed during one collection cycle. */
+  /** Records completion time and read errors independently of certificate expiry. */
   public void recordScan(
       Collection<CertificateInfo> certificates, Instant finished, long elapsedNanos) {
     long errors =

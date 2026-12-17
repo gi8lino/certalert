@@ -27,6 +27,9 @@ final class CertificateReader {
   static List<CertificateInfo> read(CertificateEntry entry, Instant now) {
     try {
       String type = entry.type().toLowerCase(Locale.ROOT);
+      if (type.equals("tls")) {
+        return describeChain(entry, "default", TlsCertificateReader.load(entry.path()), now);
+      }
       if (type.equals("pem") || type.equals("crt")) {
         List<X509Certificate> certificates = CertificateLoader.loadAll(entry.path());
         return certificates.stream()

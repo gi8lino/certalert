@@ -106,7 +106,7 @@ public class CertificateCollector {
         expiry(info));
   }
 
-  /** Uses the configured time zone for expiry timestamps in logs. */
+  /** Compares readable certificates at the same source and alias. */
   static boolean replaced(CertificateInfo before, CertificateInfo after) {
     return before != null
         && before.getMetadata() != null
@@ -117,6 +117,7 @@ public class CertificateCollector {
             .equals(after.getMetadata().sha256Fingerprint());
   }
 
+  /** Uses the configured time zone for expiry timestamps in logs. */
   private String expiry(CertificateInfo info) {
     Instant end = info.getNotAfter();
     if (end == null) {

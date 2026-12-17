@@ -43,16 +43,21 @@ class CertalertApplicationIntegrationTest {
     assertThat(health.statusCode()).isEqualTo(200);
     assertThat(health.body()).contains("UP");
     assertThat(certificates.statusCode()).isEqualTo(200);
-    assertThat(certificates.body()).contains("integration-certificate");
+    assertThat(certificates.body())
+        .contains("integration-certificate", "sha256Fingerprint", "serialNumber");
     assertThat(metrics.statusCode()).isEqualTo(200);
     assertThat(metrics.body())
-        .contains("certalert_certificate_validity")
+        .contains(
+            "certalert_certificate_validity",
+            "certalert_collector_last_scan_seconds",
+            "certalert_certificate_replacements_total")
         .contains("certificate_name=\"integration-certificate\"");
   }
 
   @Test
   void rendersDashboardWithNumericDateSortKeys() {
     var response = get("/");
+    assertThat(response.body()).contains("Certificate details", "SHA-256");
     assertThat(response.statusCode()).isEqualTo(200);
     assertThat(response.body()).contains("integration-certificate", "single.pem", "data-time=\"");
   }
