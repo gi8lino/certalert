@@ -7,7 +7,9 @@
 
 CertAlert is a lightweight X.509 inventory and monitoring exporter for files, Java keystores and optional remote TLS endpoints. It provides a dashboard at `/` and Prometheus metrics at `/metrics`.
 
-## Use it
+![CertAlert dashboard](docs/dashboard.png)
+
+## Quick start
 
 Create `certalert.yaml`:
 

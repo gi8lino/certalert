@@ -74,3 +74,11 @@ tasks.register('bootRunDebug', org.springframework.boot.gradle.tasks.run.BootRun
 
     dependsOn 'classes'
 }
+
+tasks.register('renderDashboard', JavaExec) {
+    group = 'documentation'
+    description = 'Render the dashboard with fixed example certificates for screenshots.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'ch.tkb.certalert.web.DashboardExample'
+    args layout.buildDirectory.file('screenshots/dashboard.html').get().asFile.absolutePath
+}

@@ -73,3 +73,9 @@ Thank you for your interest in contributing to Certalert! We welcome all contrib
 If you have any questions, feel free to open an issue or start a discussion in the repository.
 
 Happy coding! 🚀
+
+## Dashboard screenshot
+
+Run `make screenshots` from the repository root with Java and Node.js (including npx) installed. The target renders the dashboard using fixed sample data, installs Playwright’s Chromium headless shell if needed and writes `docs/dashboard.png`. No running CertAlert instance or local certificate configuration is required.
+
+To preview the HTML alone, run `./gradlew renderDashboard` and open `build/screenshots/dashboard.html`.

@@ -70,7 +70,7 @@ public class DashboardController {
   }
 
   /** Converts a CertificateInfo into a CertificateView for rendering. */
-  private CertificateView toView(CertificateInfo info, Instant now) {
+  CertificateView toView(CertificateInfo info, Instant now) {
     Instant notBefore = info.getNotBefore();
     Instant notAfter = info.getNotAfter();
 
