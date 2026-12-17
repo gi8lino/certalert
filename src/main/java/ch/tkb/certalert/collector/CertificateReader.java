@@ -87,6 +87,7 @@ final class CertificateReader {
     Instant start = cert.getNotBefore().toInstant();
     Instant end = cert.getNotAfter().toInstant();
     return source(entry, alias)
+        .metadata(metadata(cert))
         .subject(cert.getSubjectX500Principal().getName())
         .notBefore(start)
         .notAfter(end)
@@ -106,6 +107,14 @@ final class CertificateReader {
   /** Uses the certificate fingerprint for stable aliases in bundles. */
   static String pemAlias(int certificateCount, X509Certificate certificate) {
     return certificateCount == 1 ? "default" : "sha256:" + certificateFingerprint(certificate);
+  }
+
+  private static ch.tkb.certalert.model.CertificateMetadata metadata(X509Certificate cert) {
+    try {
+      return ch.tkb.certalert.model.CertificateMetadata.from(cert, certificateFingerprint(cert));
+    } catch (java.security.cert.CertificateParsingException e) {
+      throw new IllegalArgumentException("Malformed certificate extensions", e);
+    }
   }
 
   private static String certificateFingerprint(X509Certificate certificate) {

@@ -118,6 +118,10 @@ CertAlert builds a new certificate snapshot on every polling interval.
 
 The example [PrometheusRule](deploy/kubernetes/prometheus-rules.example.yaml) contains warning, urgent-expiry, expired, and invalid-certificate alerts.
 
+## Certificate inventory
+
+`GET /api/certificates` returns the latest snapshot. Each readable certificate includes `metadata` with issuer, hexadecimal serial number, SHA-256 fingerprint, signature and key algorithms, key size where known, CA and self-signed flags, textual SANs, key usage and extended usage OIDs. Validity describes the time window only.
+
 ## Metrics
 
 - `certalert_certificate_expiration_seconds`: certificate expiry as a Unix timestamp.

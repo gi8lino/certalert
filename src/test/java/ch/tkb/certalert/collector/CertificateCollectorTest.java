@@ -13,6 +13,17 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class CertificateCollectorTest {
+  @Test
+  void exposesPublicMetadata() {
+    var info =
+        CertificateReader.read(
+                new CertificateEntry("test", "tests/certs/pem/single.pem", "pem", null),
+                Instant.now())
+            .getFirst();
+    assertThat(info.getMetadata().sha256Fingerprint()).matches("[0-9a-f]{64}");
+    assertThat(info.getMetadata().issuer()).isNotBlank();
+    assertThat(info.getMetadata().serialNumber()).isNotBlank();
+  }
 
   @Test
   void marksCertificatesOutsideTheirValidityWindowAsInvalidOrExpired() {

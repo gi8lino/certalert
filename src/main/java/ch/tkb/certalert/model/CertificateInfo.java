@@ -26,6 +26,9 @@ public class CertificateInfo {
   /** X.509 subject distinguished name or the collection error message. */
   String subject;
 
+  /** Public certificate details when available. */
+  CertificateMetadata metadata;
+
   /** Start of the certificate validity period. */
   Instant notBefore;
 
