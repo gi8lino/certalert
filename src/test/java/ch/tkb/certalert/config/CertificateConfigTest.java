@@ -34,4 +34,10 @@ class CertificateConfigTest {
     assertThat(config.certificates()).isEmpty();
     assertThat(config.dashboard().zoneId()).isEqualTo(ZoneId.of("UTC"));
   }
+
+  @Test
+  void fallsBackToReadableDatesForBlankPatterns() {
+    var dashboard = new CertificateConfig.Dashboard(null, null, "  ", null);
+    assertThat(dashboard.dateFormat()).isEqualTo(CertificateConfig.Dashboard.DEFAULT_DATE_FORMAT);
+  }
 }

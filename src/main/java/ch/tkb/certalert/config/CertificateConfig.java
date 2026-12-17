@@ -79,7 +79,7 @@ public record CertificateConfig(
 
     /** Validates whether the provided date format pattern is valid. */
     private static boolean isValidDateFormat(String format) {
-      if (format == null) {
+      if (format == null || format.isBlank()) {
         return false;
       }
       try {
