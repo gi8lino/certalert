@@ -14,6 +14,21 @@ import org.junit.jupiter.api.Test;
 
 class CertificateCollectorTest {
   @Test
+  void failedScanPreservesLastSuccess() {
+    var registry = new SimpleMeterRegistry();
+    var publisher = new CertificateMetricsPublisher(registry);
+    publisher.recordScan(List.of(), Instant.ofEpochSecond(10), 100);
+    publisher.recordScan(
+        CertificateReader.read(
+            new CertificateEntry("missing", "missing.pem", "pem", null), Instant.now()),
+        Instant.ofEpochSecond(20),
+        200);
+    assertThat(registry.get("certalert_collector_last_success_seconds").gauge().value())
+        .isEqualTo(10);
+    assertThat(registry.get("certalert_collector_errors").gauge().value()).isEqualTo(1);
+  }
+
+  @Test
   void retainsLeafAliasAndIndexesSuppliedIssuers() throws Exception {
     var chain =
         CertificateLoader.loadAll("tests/certs/crt/multiple.crt")

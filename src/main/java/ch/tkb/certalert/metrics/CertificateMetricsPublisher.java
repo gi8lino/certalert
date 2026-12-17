@@ -23,6 +23,11 @@ public class CertificateMetricsPublisher {
   private final Map<CertificateIdentity, MetricState> keySizes = new HashMap<>();
   private final Map<CertificateIdentity, MetricState> authorities = new HashMap<>();
   private final Map<CertificateIdentity, MetricState> selfSigned = new HashMap<>();
+  private final AtomicDouble lastSuccess = new AtomicDouble();
+  private final AtomicDouble lastScan = new AtomicDouble();
+  private final AtomicDouble failures = new AtomicDouble();
+  private final AtomicDouble duration = new AtomicDouble();
+
   private final MeterRegistry meterRegistry;
 
   /** Holds registered expiration metrics keyed by certificate identity. */
@@ -40,6 +45,26 @@ public class CertificateMetricsPublisher {
   }
 
   /** Reconciles registered metrics with the certificates observed during one collection cycle. */
+  public void recordScan(
+      Collection<CertificateInfo> certificates, Instant finished, long elapsedNanos) {
+    long errors =
+        certificates.stream()
+            .filter(info ->
+                switch (info.getStatus()) {
+                  case LOAD_FAILED, MISSING_CERTIFICATE -> true;
+                  default -> false;
+                })
+            .count();
+    meterRegistry
+        .gauge("certalert_collector_last_scan_seconds", lastScan)
+        .set(finished.getEpochSecond());
+    meterRegistry.gauge("certalert_collector_duration_seconds", duration).set(elapsedNanos / 1e9);
+    meterRegistry.gauge("certalert_collector_errors", failures).set(errors);
+    meterRegistry.gauge("certalert_collector_last_success_seconds", lastSuccess);
+    if (errors == 0) lastSuccess.set(finished.getEpochSecond());
+  }
+
+  /** Reconciles certificate gauges with a complete snapshot. */
   public synchronized void publish(Collection<CertificateInfo> certificates) {
     Set<CertificateIdentity> active = new HashSet<>();
     Set<CertificateIdentity> expiring = new HashSet<>();

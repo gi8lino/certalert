@@ -134,7 +134,9 @@ Keystore key entries expose each supplied chain member separately. The leaf keep
 - `certalert_certificate_public_key_bits` gives the key size when available.
 - `certalert_certificate_is_ca` and `certalert_certificate_self_signed` are boolean gauges (1 means true).
 
-All metrics use the labels `certificate_name`, `alias`, `path`, and `type`.
+These certificate metrics use the labels `certificate_name`, `alias`, `path`, and `type`.
+
+Unlabelled collector gauges report the latest completed scan (`certalert_collector_last_scan_seconds`), duration (`certalert_collector_duration_seconds`), unreadable or missing entries (`certalert_collector_errors`) and most recent error-free scan (`certalert_collector_last_success_seconds`, initially zero). Expired certificates still count as readable.
 
 ## Contributing
 

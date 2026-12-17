@@ -46,6 +46,7 @@ public class CertificateCollector {
   @Scheduled(fixedDelayString = "${certalert.check-interval}")
   public synchronized void collectCertificateData() {
     Map<CertificateIdentity, CertificateInfo> previous = indexByIdentity(snapshot.certificates());
+    long started = System.nanoTime();
     Instant now = Instant.now();
     List<CertificateInfo> results = new ArrayList<>();
 
@@ -58,7 +59,7 @@ public class CertificateCollector {
 
     Snapshot next = new Snapshot(results, Instant.now());
     snapshot = next;
-    publishMetrics(next.certificates());
+    publishMetrics(next, started);
   }
 
   /** Suppresses repeated failures and distinguishes renewals from status changes. */
@@ -104,9 +105,11 @@ public class CertificateCollector {
   }
 
   /** Keeps the latest results available if metric registration fails. */
-  private void publishMetrics(List<CertificateInfo> infos) {
+  private void publishMetrics(Snapshot next, long started) {
     try {
-      metricsPublisher.publish(infos);
+      metricsPublisher.publish(next.certificates());
+      metricsPublisher.recordScan(
+          next.certificates(), next.updatedAt(), System.nanoTime() - started);
     } catch (RuntimeException e) {
       log.warn("Failed to reconcile certificate metrics", e);
     }
