@@ -77,15 +77,6 @@ public class DashboardController {
     String formattedBefore = formatInstant(notBefore, NO_DATE_PLACEHOLDER);
     String formattedAfter = formatInstant(notAfter, NO_DATE_PLACEHOLDER);
 
-    // Format remaining time until expiration
-    String remaining = formatRemaining(notAfter, now);
-
-    // Determine CSS class using dashboard thresholds
-    String statusClass =
-        info.getStatus() == CertificateInfo.Status.VALID
-            ? determineStatusClass(notAfter, now)
-            : statusClassForNonValidCertificate(info.getStatus());
-
     return new CertificateView(
         info.getStatus(),
         info.getName(),
@@ -94,10 +85,12 @@ public class DashboardController {
         info.getType(),
         info.getAlias(),
         info.getSubject(),
+        notBefore == null ? null : notBefore.getEpochSecond(),
+        notAfter == null ? null : notAfter.getEpochSecond(),
         formattedBefore,
         formattedAfter,
-        remaining,
-        statusClass);
+        formatRemaining(notAfter, now),
+        statusClass(info, now));
   }
 
   /** Formats an Instant or returns a placeholder if null. */
@@ -110,7 +103,7 @@ public class DashboardController {
     if (end == null) {
       return NO_DATE_PLACEHOLDER;
     }
-    if (end.isBefore(now)) {
+    if (!end.isAfter(now)) {
       return EXPIRED_PLACEHOLDER;
     }
     return TimeUtils.formatPeriod(now, end, false, config.dashboard().zoneId());
@@ -123,7 +116,7 @@ public class DashboardController {
     }
     Duration remaining = Duration.between(now, notAfter);
     CertificateConfig.Dashboard dashboardConfig = config.dashboard();
-    if (remaining.isNegative() || remaining.compareTo(dashboardConfig.criticalThreshold()) <= 0) {
+    if (remaining.compareTo(dashboardConfig.criticalThreshold()) <= 0) {
       return "status-crit";
     }
     if (remaining.compareTo(dashboardConfig.warningThreshold()) <= 0) {
@@ -132,8 +125,12 @@ public class DashboardController {
     return "status-ok";
   }
 
-  /** Maps non-valid certificate states to their dashboard severity class. */
-  private String statusClassForNonValidCertificate(CertificateInfo.Status status) {
-    return status == CertificateInfo.Status.EXPIRED ? "status-crit" : "status-error";
+  /** Uses expiry thresholds only for successfully validated certificates. */
+  private String statusClass(CertificateInfo info, Instant now) {
+    return switch (info.getStatus()) {
+      case VALID -> determineStatusClass(info.getNotAfter(), now);
+      case EXPIRED -> "status-crit";
+      case NOT_YET_VALID, LOAD_FAILED, MISSING_CERTIFICATE -> "status-error";
+    };
   }
 }

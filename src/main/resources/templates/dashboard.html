@@ -206,7 +206,6 @@
           <tr th:class="${cert.statusClass}" th:each="cert : ${certificates}">
             <td class="status-cell">
               <span
-                th:text="${cert.statusFragmentName}"
                 th:replace="~{fragments/icons :: ${cert.statusFragmentName}}"
               ></span>
             </td>
@@ -221,11 +220,9 @@
             <td th:text="${cert.type}"></td>
             <td th:text="${cert.alias}"></td>
             <td th:text="${cert.subject}"></td>
-            <td th:text="${cert.notBeforeFormatted}"></td>
-            <td th:text="${cert.expiryDateFormatted}"></td>
-            <td th:if="${cert.timeRemaining}" th:text="${cert.timeRemaining}">
-              expired
-            </td>
+            <td th:attr="data-time=${cert.notBeforeSeconds}" th:text="${cert.notBeforeFormatted}"></td>
+            <td th:attr="data-time=${cert.expirySeconds}" th:text="${cert.expiryDateFormatted}"></td>
+            <td th:attr="data-time=${cert.expirySeconds}" th:text="${cert.timeRemaining}"></td>
           </tr>
         </tbody>
       </table>
@@ -240,6 +237,20 @@
     <script>
       let currentSortColumn = 1;
       let currentSortDir = "desc";
+
+      const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+      function compareCells(left, right, direction) {
+        const a = left.dataset.time;
+        const b = right.dataset.time;
+        // Keep unavailable dates last in either direction.
+        if (a === undefined && b === undefined) {
+          return direction * collator.compare(left.textContent.trim(), right.textContent.trim());
+        }
+        if (a === undefined) return 1;
+        if (b === undefined) return -1;
+        return direction * (Number(a) - Number(b));
+      }
 
       function sortTable(columnIndex) {
         const table = document.getElementById("certTable");
@@ -257,22 +268,10 @@
         currentSortDir = dir;
         headers[columnIndex].classList.add(dir);
 
-        const getCellValue = (row) => {
-          const content = row.cells[columnIndex].innerText.trim();
-          const date = Date.parse(content);
-          if (!isNaN(date)) return date;
-          const num = parseFloat(content);
-          if (!isNaN(num)) return num;
-          return content.toLowerCase();
-        };
-
-        rows.sort((a, b) => {
-          const valA = getCellValue(a);
-          const valB = getCellValue(b);
-          return (
-            (valA > valB ? 1 : valA < valB ? -1 : 0) * (dir === "asc" ? 1 : -1)
-          );
-        });
+        const direction = dir === "asc" ? 1 : -1;
+        rows.sort((a, b) =>
+          compareCells(a.cells[columnIndex], b.cells[columnIndex], direction)
+        );
 
         for (const row of rows) table.tBodies[0].appendChild(row);
       }

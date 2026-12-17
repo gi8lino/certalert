@@ -50,6 +50,13 @@ class CertalertApplicationIntegrationTest {
         .contains("certificate_name=\"integration-certificate\"");
   }
 
+  @Test
+  void rendersDashboardWithNumericDateSortKeys() {
+    var response = get("/");
+    assertThat(response.statusCode()).isEqualTo(200);
+    assertThat(response.body()).contains("integration-certificate", "single.pem", "data-time=\"");
+  }
+
   private HttpResponse<String> get(String path) {
     try {
       HttpRequest request =
