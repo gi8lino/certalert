@@ -8,7 +8,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.Properties;
 import org.ini4j.Ini;
 import org.tomlj.Toml;
@@ -50,224 +49,134 @@ public final class Resolver {
       return null;
     }
 
-    if (rawValue.startsWith("env:")) {
-      return resolveEnv(rawValue.substring(4));
-    } else if (rawValue.startsWith("file:")) {
-      return resolveFile(rawValue.substring(5));
-    } else if (rawValue.startsWith("json:")) {
-      return resolveJson(rawValue.substring(5));
-    } else if (rawValue.startsWith("yaml:")) {
-      return resolveYaml(rawValue.substring(5));
-    } else if (rawValue.startsWith("ini:")) {
-      return resolveIni(rawValue.substring(4));
-    } else if (rawValue.startsWith("properties:")) {
-      return resolveProperties(rawValue.substring(11));
-    } else if (rawValue.startsWith("toml:")) {
-      return resolveToml(rawValue.substring(5));
-    } else {
+    int separator = rawValue.indexOf(':');
+    if (separator < 0) {
       return rawValue;
     }
+
+    String scheme = rawValue.substring(0, separator);
+    String spec = rawValue.substring(separator + 1);
+    return switch (scheme) {
+      case "env" -> System.getenv(spec);
+      case "file", "json", "yaml", "ini", "properties", "toml" -> resolveFile(scheme, spec);
+      default -> rawValue;
+    };
   }
 
-  /** Resolves a value from an environment variable. */
-  private static String resolveEnv(String envVar) {
-    return System.getenv(envVar);
-  }
-
-  /** Resolves a value from a plain file or key-value file. */
-  private static String resolveFile(String fileSpec) {
-    String filePath;
-    String key = null;
-
-    int sepIndex = fileSpec.indexOf("//");
-    if (sepIndex >= 0) {
-      filePath = fileSpec.substring(0, sepIndex);
-      key = fileSpec.substring(sepIndex + 2);
-    } else {
-      filePath = fileSpec;
-    }
-
-    Path path = Paths.get(filePath).toAbsolutePath().normalize();
+  /** Splits the file reference once and keeps parser details out of public errors. */
+  private static String resolveFile(String scheme, String spec) {
+    int separator = spec.indexOf("//");
+    String file = separator < 0 ? spec : spec.substring(0, separator);
+    String key = separator < 0 ? "" : spec.substring(separator + 2);
+    Path path = Path.of(file).toAbsolutePath().normalize();
 
     try {
-      if (key == null || key.isBlank()) {
-        return Files.readString(path).trim();
-      } else {
-        return readKeyFromFile(path, key);
+      return switch (scheme) {
+        case "file" -> key.isBlank() ? Files.readString(path).trim() : readKeyFromFile(path, key);
+        case "json" -> readTree(path, key, jsonMapper);
+        case "yaml" -> readTree(path, key, yamlMapper);
+        case "ini" -> readIni(path, key);
+        case "properties" -> readProperties(path, key);
+        case "toml" -> readToml(path, key);
+        default -> throw new IllegalArgumentException("Unsupported file format");
+      };
+    } catch (IOException error) {
+      throw new IllegalStateException("Failed to read " + scheme + " file: " + path, error);
+    }
+  }
+
+  /** Numeric segments index arrays only, so object keys may also be numbers. */
+  private static String readTree(Path path, String key, ObjectMapper mapper) throws IOException {
+    try (BufferedReader reader = Files.newBufferedReader(path)) {
+      JsonNode node = mapper.readTree(reader);
+      if (node == null || node.isMissingNode()) {
+        throw new IllegalArgumentException("Empty document: " + path);
       }
-    } catch (IOException e) {
-      throw new RuntimeException("Failed to read file: " + path, e);
-    }
-  }
-
-  /** Resolves a value from a JSON file using dot notation. */
-  private static String resolveJson(String fileSpec) {
-    return extractJsonOrYaml(fileSpec, jsonMapper);
-  }
-
-  /** Resolves a value from a YAML file using dot notation. */
-  private static String resolveYaml(String fileSpec) {
-    return extractJsonOrYaml(fileSpec, yamlMapper);
-  }
-
-  /** Extracts a value from a JSON or YAML file using a dot-separated path. */
-  private static String extractJsonOrYaml(String fileSpec, ObjectMapper mapper) {
-    String path, keyPath = null;
-    int sepIndex = fileSpec.indexOf("//");
-    if (sepIndex >= 0) {
-      path = fileSpec.substring(0, sepIndex);
-      keyPath = fileSpec.substring(sepIndex + 2);
-    } else {
-      path = fileSpec;
-    }
-
-    try {
-      Path filePath = Paths.get(path).toAbsolutePath().normalize();
-      JsonNode root = mapper.readTree(Files.newBufferedReader(filePath));
-      if (keyPath == null || keyPath.isBlank()) {
-        return root.toString();
+      if (key.isBlank()) {
+        return node.toString();
       }
-      return resolveJsonPath(root, keyPath);
-    } catch (IOException e) {
-      throw new RuntimeException("Failed to resolve JSON/YAML from: " + path, e);
+
+      for (String part : key.split("\\.", -1)) {
+        node = node.isArray() ? node.get(Integer.parseInt(part)) : node.get(part);
+        if (node == null) {
+          throw new IllegalArgumentException("Path not found: " + key);
+        }
+      }
+      return node.isValueNode() ? node.asText() : node.toString();
     }
   }
 
-  /** Navigates a JsonNode tree using dot-separated notation. */
-  private static String resolveJsonPath(JsonNode node, String path) {
-    String[] parts = path.split("\\.");
-    JsonNode current = node;
-    for (String part : parts) {
-      if (part.matches("\\d+")) {
-        current = current.get(Integer.parseInt(part));
-      } else {
-        current = current.get(part);
-      }
-      if (current == null) {
-        throw new RuntimeException("Path not found: " + path);
-      }
-    }
-    return current.isValueNode() ? current.asText() : current.toString();
-  }
-
-  /** Resolves a value from an INI file using Section.Key syntax. */
-  private static String resolveIni(String fileSpec) {
-    int sepIndex = fileSpec.indexOf("//");
-    if (sepIndex < 0) {
-      throw new IllegalArgumentException(
-          "INI path must be in the format ini:/file.ini//Section.Key");
-    }
-
-    String filePath = fileSpec.substring(0, sepIndex);
-    String keyPath = fileSpec.substring(sepIndex + 2);
-
-    String[] parts = keyPath.split("\\.", 2);
-    if (parts.length != 2) {
+  /** Reads a section and key without splitting dots inside the key. */
+  private static String readIni(Path path, String key) throws IOException {
+    int dot = key.indexOf('.');
+    if (dot <= 0 || dot == key.length() - 1) {
       throw new IllegalArgumentException("INI key must be in the format Section.Key");
     }
 
-    try {
-      Path iniPath = Paths.get(filePath).toAbsolutePath().normalize();
-      Ini ini = new Ini(Files.newBufferedReader(iniPath));
-      String value = ini.get(parts[0], parts[1]);
+    try (BufferedReader reader = Files.newBufferedReader(path)) {
+      Ini ini = new Ini(reader);
+      String value = ini.get(key.substring(0, dot), key.substring(dot + 1));
       if (value == null) {
-        throw new RuntimeException("Key not found in INI file: " + keyPath);
+        throw new IllegalArgumentException("Key not found in INI file: " + key);
       }
       return value.trim();
-    } catch (IOException e) {
-      throw new RuntimeException("Failed to read INI file: " + filePath, e);
     }
   }
 
-  /** Resolves a value from a .properties file using key lookup. */
-  private static String resolveProperties(String fileSpec) {
-    int sepIndex = fileSpec.indexOf("//");
-    if (sepIndex < 0) {
+  /** Reads a Java properties file with its standard byte encoding. */
+  private static String readProperties(Path path, String key) throws IOException {
+    if (key.isBlank()) {
       throw new IllegalArgumentException(
           "Properties path must be in the format properties:/file.properties//key");
     }
 
-    String filePath = fileSpec.substring(0, sepIndex);
-    String key = fileSpec.substring(sepIndex + 2);
-
-    try (InputStream is = Files.newInputStream(Paths.get(filePath).toAbsolutePath().normalize())) {
-      Properties props = new Properties();
-      props.load(is);
-      String value = props.getProperty(key);
+    try (InputStream input = Files.newInputStream(path)) {
+      Properties properties = new Properties();
+      properties.load(input);
+      String value = properties.getProperty(key);
       if (value == null) {
-        throw new RuntimeException("Key not found in .properties file: " + key);
+        throw new IllegalArgumentException("Key not found in .properties file: " + key);
       }
       return value.trim();
-    } catch (IOException e) {
-      throw new RuntimeException("Failed to read .properties file: " + filePath, e);
     }
   }
 
-  /** Resolves a value from a TOML file using dot-separated key path. */
-  private static String resolveToml(String fileSpec) {
-    int sepIndex = fileSpec.indexOf("//");
-    if (sepIndex < 0) {
+  /** Rejects partial parse results before selecting a TOML value. */
+  private static String readToml(Path path, String key) throws IOException {
+    if (key.isBlank()) {
       throw new IllegalArgumentException(
           "TOML path must be in the format toml:/file.toml//key.path");
     }
-
-    String filePath = fileSpec.substring(0, sepIndex);
-    String keyPath = fileSpec.substring(sepIndex + 2);
-
-    try {
-      Path tomlPath = Paths.get(filePath).toAbsolutePath().normalize();
-      TomlParseResult result = Toml.parse(tomlPath);
-      Object value = resolveTomlPath(result, keyPath);
-      if (value == null) {
-        throw new RuntimeException("Key not found in TOML file: " + keyPath);
-      }
-      return value.toString();
-    } catch (RuntimeException e) {
-      // Forward our specific exception as-is
-      throw e;
-    } catch (Exception e) {
-      throw new RuntimeException(
-          "Failed to read TOML file: " + filePath + " (" + e.getMessage() + ")", e);
+    TomlParseResult result = Toml.parse(path);
+    if (result.hasErrors()) {
+      throw new IllegalArgumentException("Invalid TOML file: " + path);
     }
-  }
 
-  /** Navigates a TomlParseResult tree using dot-separated notation (e.g., servers.0.host). */
-  private static Object resolveTomlPath(Object root, String path) {
-    String[] parts = path.split("\\.");
-    Object current = root;
-
-    for (String part : parts) {
-      if (current instanceof TomlParseResult result) {
-        current = result.get(part);
-      } else if (current instanceof TomlTable table) {
-        current = table.get(part);
-      } else if (current instanceof org.tomlj.TomlArray array) {
-        if (!part.matches("\\d+")) {
-          throw new RuntimeException("Expected numeric index for TOML array, got: " + part);
-        }
-        int idx = Integer.parseInt(part);
-        if (idx >= array.size()) {
-          throw new RuntimeException("Index out of bounds in TOML array: " + part);
-        }
-        current = array.get(idx);
-      } else {
-        throw new RuntimeException(
-            "Unsupported TOML path segment or structure: "
-                + part
-                + " (type="
-                + current.getClass().getSimpleName()
-                + ")");
-      }
-
+    Object current = result;
+    for (String part : key.split("\\.", -1)) {
+      current =
+          switch (current) {
+            case TomlTable table -> table.get(part);
+            case org.tomlj.TomlArray array -> arrayValue(array, part);
+            default -> throw new IllegalArgumentException("Unsupported TOML path segment: " + part);
+          };
       if (current == null) {
-        throw new RuntimeException("Key not found in TOML file: " + path);
+        throw new IllegalArgumentException("Key not found in TOML file: " + key);
       }
     }
-
-    return current;
+    return current.toString();
   }
 
-  /** Reads a key from a key=value formatted plain text file. */
+  /** Validates an array index before accessing TOML data. */
+  private static Object arrayValue(org.tomlj.TomlArray array, String part) {
+    int index = Integer.parseInt(part);
+    if (index < 0 || index >= array.size()) {
+      throw new IllegalArgumentException("Index out of bounds in TOML array: " + part);
+    }
+    return array.get(index);
+  }
+
+  /** Reads a single key from a plain key=value file. */
   private static String readKeyFromFile(Path path, String key) throws IOException {
     try (BufferedReader reader = Files.newBufferedReader(path)) {
       String line;

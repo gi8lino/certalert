@@ -286,4 +286,25 @@ class ResolverTest {
             || (ex.getCause() != null && ex.getCause().getMessage().contains("Key not found")),
         "Expected missing key message, got: " + ex.getMessage());
   }
+
+  @Test
+  void rejectsPartialTomlDocuments() throws IOException {
+    Path file =
+        Files.writeString(tempDir.resolve("invalid.toml"), "password = 'partial'\nbroken = [");
+    var error =
+        assertThrows(
+            IllegalArgumentException.class, () -> Resolver.resolve("toml:" + file + "//password"));
+    assertTrue(error.getMessage().contains("Invalid TOML"));
+  }
+
+  @Test
+  void distinguishesNumericObjectKeysFromArrayIndices() throws IOException {
+    Path file = Files.writeString(tempDir.resolve("keys.json"), "{\"0\":[\"value\"]}");
+    assertEquals("value", Resolver.resolve("json:" + file + "//0.0"));
+  }
+
+  @Test
+  void preservesLiteralPasswordsWithColons() {
+    assertEquals("literal:abc//def", Resolver.resolve("literal:abc//def"));
+  }
 }
