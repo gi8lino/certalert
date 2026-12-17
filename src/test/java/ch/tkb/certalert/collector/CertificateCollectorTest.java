@@ -14,6 +14,29 @@ import org.junit.jupiter.api.Test;
 
 class CertificateCollectorTest {
   @Test
+  void detectsChangedFingerprintOnly() throws Exception {
+    var certificates = CertificateLoader.loadAll("tests/certs/crt/multiple.crt");
+    var entry = new CertificateEntry("test", "sample.jks", "jks", null);
+    var before =
+        CertificateReader.describeChain(
+                entry,
+                "gateway",
+                new java.security.cert.Certificate[] {certificates.getFirst()},
+                Instant.now())
+            .getFirst();
+    var after =
+        CertificateReader.describeChain(
+                entry,
+                "gateway",
+                new java.security.cert.Certificate[] {certificates.get(1)},
+                Instant.now())
+            .getFirst();
+    assertThat(CertificateCollector.replaced(null, before)).isFalse();
+    assertThat(CertificateCollector.replaced(before, before)).isFalse();
+    assertThat(CertificateCollector.replaced(before, after)).isTrue();
+  }
+
+  @Test
   void failedScanPreservesLastSuccess() {
     var registry = new SimpleMeterRegistry();
     var publisher = new CertificateMetricsPublisher(registry);

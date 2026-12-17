@@ -138,6 +138,8 @@ These certificate metrics use the labels `certificate_name`, `alias`, `path`, an
 
 Unlabelled collector gauges report the latest completed scan (`certalert_collector_last_scan_seconds`), duration (`certalert_collector_duration_seconds`), unreadable or missing entries (`certalert_collector_errors`) and most recent error-free scan (`certalert_collector_last_success_seconds`, initially zero). Expired certificates still count as readable.
 
+When the same source and alias have different SHA-256 fingerprints on consecutive scans, CertAlert logs the change and increments `certalert_certificate_replacements_total`. Restarting or recovering from a failed read establishes a fresh baseline. Fingerprint-based PEM bundle aliases appear as removals and additions.
+
 ## Contributing
 
 Contributions are welcome. See [CONTRIBUTING.md](.github/CONTRIBUTING.md).

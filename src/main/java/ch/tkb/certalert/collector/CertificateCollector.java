@@ -50,20 +50,32 @@ public class CertificateCollector {
     Instant now = Instant.now();
     List<CertificateInfo> results = new ArrayList<>();
 
+    int replacements = 0;
     for (CertificateEntry entry : config.certificates()) {
       for (CertificateInfo info : CertificateReader.read(entry, now)) {
-        logChange(info, previous.get(CertificateIdentity.from(info)));
+        var prior = previous.get(CertificateIdentity.from(info));
+        if (replaced(prior, info)) replacements++;
+        logChange(info, prior);
         results.add(info);
       }
     }
 
     Snapshot next = new Snapshot(results, Instant.now());
     snapshot = next;
-    publishMetrics(next, started);
+    publishMetrics(next, started, replacements);
   }
 
   /** Suppresses repeated failures and distinguishes renewals from status changes. */
   private void logChange(CertificateInfo info, CertificateInfo previous) {
+    if (replaced(previous, info)) {
+      log.info(
+          "Certificate replaced {}:{} SHA-256 {} → {}",
+          info.getName(),
+          info.getAlias(),
+          previous.getMetadata().sha256Fingerprint(),
+          info.getMetadata().sha256Fingerprint());
+      return;
+    }
     if (info.equals(previous)) {
       return;
     }
@@ -95,6 +107,16 @@ public class CertificateCollector {
   }
 
   /** Uses the configured time zone for expiry timestamps in logs. */
+  static boolean replaced(CertificateInfo before, CertificateInfo after) {
+    return before != null
+        && before.getMetadata() != null
+        && after.getMetadata() != null
+        && !before
+            .getMetadata()
+            .sha256Fingerprint()
+            .equals(after.getMetadata().sha256Fingerprint());
+  }
+
   private String expiry(CertificateInfo info) {
     Instant end = info.getNotAfter();
     if (end == null) {
@@ -105,8 +127,9 @@ public class CertificateCollector {
   }
 
   /** Keeps the latest results available if metric registration fails. */
-  private void publishMetrics(Snapshot next, long started) {
+  private void publishMetrics(Snapshot next, long started, int replacements) {
     try {
+      metricsPublisher.recordReplacements(replacements);
       metricsPublisher.publish(next.certificates());
       metricsPublisher.recordScan(
           next.certificates(), next.updatedAt(), System.nanoTime() - started);

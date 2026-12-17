@@ -28,6 +28,11 @@ public class CertificateMetricsPublisher {
   private final AtomicDouble failures = new AtomicDouble();
   private final AtomicDouble duration = new AtomicDouble();
 
+  /** Counts fingerprint changes across consecutive successful observations. */
+  public void recordReplacements(int count) {
+    meterRegistry.counter("certalert_certificate_replacements").increment(count);
+  }
+
   private final MeterRegistry meterRegistry;
 
   /** Holds registered expiration metrics keyed by certificate identity. */
