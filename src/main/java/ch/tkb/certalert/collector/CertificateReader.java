@@ -55,8 +55,12 @@ final class CertificateReader {
 
     for (String alias : Collections.list(store.aliases())) {
       try {
-        X509Certificate cert = (X509Certificate) store.getCertificate(alias);
-        results.add(describe(entry, alias, cert, now));
+        var chain = store.getCertificateChain(alias);
+        if (chain == null || chain.length == 0) {
+          results.add(describe(entry, alias, (X509Certificate) store.getCertificate(alias), now));
+          continue;
+        }
+        results.addAll(describeChain(entry, alias, chain, now));
       } catch (Exception error) {
         results.add(failure(entry, alias, error));
       }
@@ -78,6 +82,27 @@ final class CertificateReader {
   /** Builds the result for a certificate or an alias without a certificate. */
   private static CertificateInfo describe(
       CertificateEntry entry, String alias, X509Certificate cert, Instant now) {
+    return describe(entry, alias, cert, now, null, null);
+  }
+
+  /** Keeps the original leaf alias and exposes every supplied issuer separately. */
+  static List<CertificateInfo> describeChain(
+      CertificateEntry entry, String alias, java.security.cert.Certificate[] chain, Instant now) {
+    List<CertificateInfo> results = new ArrayList<>();
+    for (int i = 0; i < chain.length; i++) {
+      String member = i == 0 ? alias : alias + "#chain-" + i;
+      results.add(describe(entry, member, (X509Certificate) chain[i], now, i, chain.length));
+    }
+    return results;
+  }
+
+  private static CertificateInfo describe(
+      CertificateEntry entry,
+      String alias,
+      X509Certificate cert,
+      Instant now,
+      Integer index,
+      Integer length) {
     if (cert == null) {
       return source(entry, alias)
           .subject("certificate is missing")
@@ -87,6 +112,8 @@ final class CertificateReader {
     Instant start = cert.getNotBefore().toInstant();
     Instant end = cert.getNotAfter().toInstant();
     return source(entry, alias)
+        .chainIndex(index)
+        .chainLength(length)
         .metadata(metadata(cert))
         .subject(cert.getSubjectX500Principal().getName())
         .notBefore(start)

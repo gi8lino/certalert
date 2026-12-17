@@ -122,6 +122,8 @@ The example [PrometheusRule](deploy/kubernetes/prometheus-rules.example.yaml) co
 
 `GET /api/certificates` returns the latest snapshot. Each readable certificate includes `metadata` with issuer, hexadecimal serial number, SHA-256 fingerprint, signature and key algorithms, key size where known, CA and self-signed flags, textual SANs, key usage and extended usage OIDs. Validity describes the time window only.
 
+Keystore key entries expose each supplied chain member separately. The leaf keeps its alias and issuers use the reserved suffix `#chain-N` starting at 1. The API reports zero-based `chainIndex` and `chainLength`. PEM bundles remain unordered inventory entries because files can contain unrelated certificates.
+
 ## Metrics
 
 - `certalert_certificate_expiration_seconds`: certificate expiry as a Unix timestamp.

@@ -14,6 +14,24 @@ import org.junit.jupiter.api.Test;
 
 class CertificateCollectorTest {
   @Test
+  void retainsLeafAliasAndIndexesSuppliedIssuers() throws Exception {
+    var chain =
+        CertificateLoader.loadAll("tests/certs/crt/multiple.crt")
+            .toArray(java.security.cert.Certificate[]::new);
+    var results =
+        CertificateReader.describeChain(
+            new CertificateEntry("test", "sample.jks", "jks", null),
+            "gateway",
+            chain,
+            Instant.now());
+    assertThat(results).hasSize(chain.length);
+    assertThat(results.getFirst().getAlias()).isEqualTo("gateway");
+    assertThat(results.get(1).getAlias()).isEqualTo("gateway#chain-1");
+    assertThat(results.get(1).getChainIndex()).isEqualTo(1);
+    assertThat(results.get(1).getChainLength()).isEqualTo(chain.length);
+  }
+
+  @Test
   void removesMetadataMetricsOnFailure() {
     var registry = new SimpleMeterRegistry();
     var publisher = new CertificateMetricsPublisher(registry);

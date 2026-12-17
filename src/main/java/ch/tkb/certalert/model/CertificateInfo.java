@@ -29,6 +29,12 @@ public class CertificateInfo {
   /** Public certificate details when available. */
   CertificateMetadata metadata;
 
+  /** Zero-based position within a supplied chain, starting with the leaf. */
+  Integer chainIndex;
+
+  /** Number of certificates supplied by the source for this chain. */
+  Integer chainLength;
+
   /** Start of the certificate validity period. */
   Instant notBefore;
 
