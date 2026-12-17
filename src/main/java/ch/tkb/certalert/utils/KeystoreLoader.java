@@ -37,6 +37,11 @@ public final class KeystoreLoader {
   /** Prevents instantiation of this static utility class. */
   private KeystoreLoader() {}
 
+  /** Checks the same type aliases used when opening a keystore. */
+  public static boolean supports(String type) {
+    return TYPE_ALIASES.containsKey(type.toLowerCase(Locale.ROOT));
+  }
+
   /**
    * Loads a keystore of the specified type from the given file path using the provided password.
    *
@@ -57,7 +62,7 @@ public final class KeystoreLoader {
       throws IOException, KeyStoreException, NoSuchAlgorithmException, CertificateException {
     Path normalized = Paths.get(path).toAbsolutePath().normalize();
 
-    if (!Files.exists(normalized) || !Files.isRegularFile(normalized)) {
+    if (!Files.isRegularFile(normalized)) {
       throw new FileNotFoundException("Keystore file does not exist: " + normalized);
     }
 

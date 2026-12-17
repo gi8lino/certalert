@@ -80,6 +80,8 @@ gateway_password = replace-me
 
 Password-file updates are used on the next poll after Kubernetes projects the updated Secret. Other supported sources are `env:`, `json:`, `yaml:`, `ini:`, `properties:`, and `toml:`.
 
+If a configured `env:` variable is missing or a TOML file contains syntax errors, Certalert reports `LOAD_FAILED` for that keystore. Omit `password` for a keystore that requires no password.
+
 For structured password files, use a dot-separated key path after `//`:
 
 ```yaml

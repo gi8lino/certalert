@@ -55,15 +55,15 @@ public class DashboardController {
   /** Handles GET requests to '/' and populates the model for the dashboard view. */
   @GetMapping("/")
   public String dashboard(Model model) {
+    var snapshot = collector.snapshot();
     Instant currentTime = Instant.now();
 
-    model.addAttribute(
-        "lastUpdate", formatInstant(collector.getLastUpdateTime(), NEVER_PLACEHOLDER));
+    model.addAttribute("lastUpdate", formatInstant(snapshot.updatedAt(), NEVER_PLACEHOLDER));
     model.addAttribute("appVersion", appVersion);
     model.addAttribute("checkInterval", TimeUtils.formatDuration(config.checkInterval()));
 
     List<CertificateView> views =
-        collector.getCertificateInfos().stream().map(info -> toView(info, currentTime)).toList();
+        snapshot.certificates().stream().map(info -> toView(info, currentTime)).toList();
     model.addAttribute("certificates", views);
 
     return "dashboard";

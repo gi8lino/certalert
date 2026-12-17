@@ -2,9 +2,14 @@ package ch.tkb.certalert.collector;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.tkb.certalert.config.CertificateConfig;
+import ch.tkb.certalert.config.CertificateConfig.CertificateEntry;
+import ch.tkb.certalert.metrics.CertificateMetricsPublisher;
 import ch.tkb.certalert.model.CertificateInfo.Status;
 import ch.tkb.certalert.utils.CertificateLoader;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class CertificateCollectorTest {
@@ -14,11 +19,11 @@ class CertificateCollectorTest {
     Instant notBefore = Instant.parse("2030-01-01T00:00:00Z");
     Instant notAfter = Instant.parse("2030-12-31T23:59:59Z");
 
-    assertThat(CertificateCollector.determineStatus(notBefore.minusSeconds(1), notBefore, notAfter))
+    assertThat(CertificateReader.determineStatus(notBefore.minusSeconds(1), notBefore, notAfter))
         .isEqualTo(Status.NOT_YET_VALID);
-    assertThat(CertificateCollector.determineStatus(notBefore, notBefore, notAfter))
+    assertThat(CertificateReader.determineStatus(notBefore, notBefore, notAfter))
         .isEqualTo(Status.VALID);
-    assertThat(CertificateCollector.determineStatus(notAfter, notBefore, notAfter))
+    assertThat(CertificateReader.determineStatus(notAfter, notBefore, notAfter))
         .isEqualTo(Status.EXPIRED);
   }
 
@@ -26,11 +31,40 @@ class CertificateCollectorTest {
   void usesStableFingerprintsForCertificatesInPemBundles() throws Exception {
     var certificates = CertificateLoader.loadAll("tests/certs/crt/multiple.crt");
 
-    String firstAlias = CertificateCollector.pemAlias(certificates.size(), certificates.getFirst());
-    String secondAlias = CertificateCollector.pemAlias(certificates.size(), certificates.get(1));
+    String firstAlias = CertificateReader.pemAlias(certificates.size(), certificates.getFirst());
+    String secondAlias = CertificateReader.pemAlias(certificates.size(), certificates.get(1));
 
     assertThat(firstAlias).matches("sha256:[0-9a-f]{64}");
     assertThat(secondAlias).matches("sha256:[0-9a-f]{64}");
     assertThat(firstAlias).isNotEqualTo(secondAlias);
+  }
+
+  @Test
+  void isolatesMissingPasswordAndPreservesSourceMetadata() {
+    var missing =
+        new CertificateEntry(
+            "missing",
+            "tests/certs/jks/regular.jks",
+            "jks",
+            "env:CERTALERT_TEST_ENV_VALUE_THAT_SHOULD_NOT_EXIST");
+    var pem = new CertificateEntry("working", "tests/certs/pem/single.pem", "pem", null);
+    var config = new CertificateConfig(null, List.of(missing, pem), null);
+    var collector =
+        new CertificateCollector(
+            config, new CertificateMetricsPublisher(new SimpleMeterRegistry()));
+    var initial = collector.snapshot();
+
+    collector.collectCertificateData();
+
+    var snapshot = collector.snapshot();
+    assertThat(initial.certificates()).isEmpty();
+    assertThat(initial.updatedAt()).isNull();
+    assertThat(snapshot.updatedAt()).isNotNull();
+    assertThat(snapshot.certificates()).hasSize(2);
+    var failure = snapshot.certificates().getFirst();
+    assertThat(failure.getStatus()).isEqualTo(Status.LOAD_FAILED);
+    assertThat(failure.getFileName()).isEqualTo("regular.jks");
+    assertThat(failure.getSubject()).contains("environment variable");
+    assertThat(snapshot.certificates().getLast().getNotAfter()).isNotNull();
   }
 }

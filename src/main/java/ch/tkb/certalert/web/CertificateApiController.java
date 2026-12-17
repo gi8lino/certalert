@@ -21,6 +21,6 @@ public class CertificateApiController {
   /** Returns the current certificate snapshot as JSON. */
   @GetMapping("/api/certificates")
   public List<CertificateInfo> certificates() {
-    return collector.getCertificateInfos();
+    return collector.snapshot().certificates();
   }
 }
