@@ -2,9 +2,9 @@ package ch.tkb.certalert.utils;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.time.Period;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -24,9 +24,6 @@ public final class TimeUtils {
    * null or end is before start.
    */
   public static String formatPeriod(Instant start, Instant end) {
-    if (start == null || end == null || end.isBefore(start)) {
-      return null;
-    }
     return formatPeriod(start, end, false);
   }
 
@@ -48,11 +45,11 @@ public final class TimeUtils {
       return null;
     }
 
-    LocalDateTime from = LocalDateTime.ofInstant(start, zoneId);
-    LocalDateTime to = LocalDateTime.ofInstant(end, zoneId);
+    ZonedDateTime from = ZonedDateTime.ofInstant(start, zoneId);
+    ZonedDateTime to = ZonedDateTime.ofInstant(end, zoneId);
 
     Period datePart = Period.between(from.toLocalDate(), to.toLocalDate());
-    LocalDateTime afterDate = from.plus(datePart);
+    ZonedDateTime afterDate = from.plus(datePart);
     if (afterDate.isAfter(to)) {
       datePart = Period.between(from.toLocalDate(), to.toLocalDate().minusDays(1));
       afterDate = from.plus(datePart);
@@ -60,64 +57,40 @@ public final class TimeUtils {
 
     Duration timePart = Duration.between(afterDate, to);
 
-    // Build and collect formatted parts for each time unit (years, months, days,
-    // hours, minutes)
     List<String> parts = new ArrayList<>();
-    for (Unit u : Unit.values()) {
-      // Determine quantity of the current unit from datePart or timePart
-      long qty;
-      switch (u) {
-        case YEARS:
-          qty = datePart.getYears();
-          break;
-        case MONTHS:
-          qty = datePart.getMonths();
-          break;
-        case DAYS:
-          qty = datePart.getDays();
-          break;
-        case HOURS:
-          qty = timePart.toHoursPart();
-          break;
-        case MINUTES:
-          qty = timePart.toMinutesPart();
-          break;
-        default:
-          qty = 0;
-      }
+    Unit.YEARS.append(parts, datePart.getYears(), longFormat);
+    Unit.MONTHS.append(parts, datePart.getMonths(), longFormat);
+    Unit.DAYS.append(parts, datePart.getDays(), longFormat);
+    Unit.HOURS.append(parts, timePart.toHours(), longFormat);
+    Unit.MINUTES.append(parts, timePart.toMinutesPart(), longFormat);
 
-      // Include this unit if non-zero, or always include minutes if no other parts
-      // yet
-      if (qty > 0 || (u == Unit.MINUTES && parts.isEmpty())) {
-        String label = longFormat ? (qty == 1 ? u.singular : u.plural) : u.shortLabel;
-        parts.add(qty + (longFormat ? label : u.shortLabel));
-      }
-    }
-
-    // Join all unit parts with commas into final string
     return String.join(", ", parts);
   }
 
   /**
-   * Formats a Duration from now to now + duration in short form. Returns null if duration is null.
+   * Formats a fixed interval in days, hours and minutes in short form. Returns null if duration is
+   * null.
    */
   public static String formatDuration(Duration duration) {
     return formatDuration(duration, false);
   }
 
   /**
-   * Formats a Duration from now to now + duration.
+   * Formats a fixed interval in days, hours and minutes.
    *
    * @param duration the Duration to format (may be null)
    * @param longFormat true for full unit names, false for abbreviated units
    * @return formatted duration string or null if duration is null
    */
   public static String formatDuration(Duration duration, boolean longFormat) {
-    if (duration == null) {
+    if (duration == null || duration.isNegative()) {
       return null;
     }
-    Instant now = Instant.now();
-    return formatPeriod(now, now.plus(duration), longFormat);
+    List<String> parts = new ArrayList<>();
+    Unit.DAYS.append(parts, duration.toDays(), longFormat);
+    Unit.HOURS.append(parts, duration.toHoursPart(), longFormat);
+    Unit.MINUTES.append(parts, duration.toMinutesPart(), longFormat);
+    return String.join(", ", parts);
   }
 
   /** Defines display labels for the date and time units included in a formatted period. */
@@ -142,7 +115,19 @@ public final class TimeUtils {
     /** Plural long-form label for the unit. */
     final String plural;
 
-    /** Creates a display definition for one time unit. */
+    /** Keeps a zero-minute placeholder for periods shorter than a minute. */
+    void append(List<String> parts, long quantity, boolean longFormat) {
+      boolean showZero = this == MINUTES && parts.isEmpty();
+      if (quantity == 0 && !showZero) {
+        return;
+      }
+      String label = shortLabel;
+      if (longFormat) {
+        label = quantity == 1 ? singular : plural;
+      }
+      parts.add(quantity + label);
+    }
+
     Unit(String shortLabel, String singular, String plural) {
       this.shortLabel = shortLabel;
       this.singular = singular;

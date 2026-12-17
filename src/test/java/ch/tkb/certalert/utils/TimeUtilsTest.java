@@ -6,34 +6,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.TimeZone;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * Unit tests for {@link TimeUtils}.
- *
- * <p>Tests are run with UTC default timezone for consistent results.
- */
 class TimeUtilsTest {
-
-  private static ZoneId originalZone;
-
-  @BeforeAll
-  static void setUp() {
-    // Capture and override system timezone to UTC for deterministic behavior
-    originalZone = ZoneId.systemDefault();
-    TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
-  }
-
-  @AfterAll
-  static void tearDown() {
-    // Restore original timezone after tests
-    TimeZone.setDefault(TimeZone.getTimeZone(originalZone));
-  }
-
   @Test
   @DisplayName("formatPeriod returns null if start is null")
   void formatPeriod_nullStart() {
@@ -65,7 +41,7 @@ class TimeUtilsTest {
     Instant startInstant = start.atZone(ZoneId.of("UTC")).toInstant();
     Instant endInstant = end.atZone(ZoneId.of("UTC")).toInstant();
 
-    String result = TimeUtils.formatPeriod(startInstant, endInstant);
+    String result = TimeUtils.formatPeriod(startInstant, endInstant, false, ZoneId.of("UTC"));
     assertEquals("1y, 2mo, 3d, 4h, 5m", result);
   }
 
@@ -78,7 +54,7 @@ class TimeUtilsTest {
     Instant startInstant = start.atZone(ZoneId.of("UTC")).toInstant();
     Instant endInstant = end.atZone(ZoneId.of("UTC")).toInstant();
 
-    String result = TimeUtils.formatPeriod(startInstant, endInstant, true);
+    String result = TimeUtils.formatPeriod(startInstant, endInstant, true, ZoneId.of("UTC"));
     assertEquals("1 year, 1 month, 1 day, 1 hour, 1 minute", result);
   }
 
@@ -113,5 +89,26 @@ class TimeUtilsTest {
     Instant start = Instant.parse("2026-12-31T23:15:00Z");
     Instant end = Instant.parse("2027-01-01T02:30:00Z");
     assertEquals("3h, 15m", TimeUtils.formatPeriod(start, end, false, ZoneId.of("UTC")));
+  }
+
+  @Test
+  void accountsForRepeatedHourInZurich() {
+    Instant start = Instant.parse("2025-10-26T00:30:00Z");
+    assertEquals(
+        "1h",
+        TimeUtils.formatPeriod(start, start.plusSeconds(3600), false, ZoneId.of("Europe/Zurich")));
+  }
+
+  @Test
+  void skipsMissingHourInZurich() {
+    Instant start = Instant.parse("2025-03-30T00:30:00Z");
+    assertEquals(
+        "1h",
+        TimeUtils.formatPeriod(start, start.plusSeconds(3600), false, ZoneId.of("Europe/Zurich")));
+  }
+
+  @Test
+  void fixedIntervalsDoNotDependOnCalendarMonth() {
+    assertEquals("31d", TimeUtils.formatDuration(Duration.ofDays(31)));
   }
 }
