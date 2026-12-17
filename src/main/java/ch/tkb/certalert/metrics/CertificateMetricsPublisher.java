@@ -9,10 +9,10 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
-import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 /** Publishes certificate metrics to the configured MeterRegistry. */
@@ -22,16 +22,13 @@ public class CertificateMetricsPublisher {
   private final MeterRegistry meterRegistry;
 
   /** Holds registered expiration metrics keyed by certificate identity. */
-  private final ConcurrentMap<CertificateIdentity, MetricState> certExpirationMetrics =
-      new ConcurrentHashMap<>();
+  private final Map<CertificateIdentity, MetricState> certExpirationMetrics = new HashMap<>();
 
   /** Holds registered remaining-days metrics keyed by certificate identity. */
-  private final ConcurrentMap<CertificateIdentity, MetricState> certDaysRemainingMetrics =
-      new ConcurrentHashMap<>();
+  private final Map<CertificateIdentity, MetricState> certDaysRemainingMetrics = new HashMap<>();
 
   /** Holds registered validity metrics keyed by certificate identity. */
-  private final ConcurrentMap<CertificateIdentity, MetricState> certValidityMetrics =
-      new ConcurrentHashMap<>();
+  private final Map<CertificateIdentity, MetricState> certValidityMetrics = new HashMap<>();
 
   /** Initializes the publisher with a MeterRegistry. */
   public CertificateMetricsPublisher(MeterRegistry meterRegistry) {
@@ -39,112 +36,84 @@ public class CertificateMetricsPublisher {
   }
 
   /** Reconciles registered metrics with the certificates observed during one collection cycle. */
-  public void publish(Collection<CertificateInfo> certificates) {
-    certificates.forEach(this::publishCertificate);
-    removeMetricsForMissingCertificates(certificates);
-  }
+  public synchronized void publish(Collection<CertificateInfo> certificates) {
+    Set<CertificateIdentity> active = new HashSet<>();
+    Set<CertificateIdentity> expiring = new HashSet<>();
+    Instant now = Instant.now();
 
-  /** Publishes every metric associated with one certificate. */
-  private void publishCertificate(CertificateInfo certInfo) {
-    publishExpiration(certInfo);
-    publishValidity(certInfo);
-  }
+    for (CertificateInfo info : certificates) {
+      CertificateIdentity id = CertificateIdentity.from(info);
+      active.add(id);
+      double invalid = info.getStatus() == CertificateInfo.Status.VALID ? 0 : 1;
+      update(
+          certValidityMetrics,
+          id,
+          "certalert_certificate_validity",
+          "Indicates if a certificate is valid (0 = valid, 1 = invalid)",
+          invalid);
 
-  /** Publishes or updates expiration-related metrics when the certificate has an expiry date. */
-  private void publishExpiration(CertificateInfo certInfo) {
-    Instant expiration = certInfo.getNotAfter();
-    if (expiration == null) {
-      return;
+      if (info.getNotAfter() != null) {
+        expiring.add(id);
+        publishExpiration(id, info.getNotAfter(), now);
+      }
     }
 
-    long epochSeconds = expiration.getEpochSecond();
-    double daysRemaining = Duration.between(Instant.now(), expiration).toSeconds() / 86_400.0;
-    CertificateIdentity identity = CertificateIdentity.from(certInfo);
-
-    certExpirationMetrics
-        .computeIfAbsent(
-            identity,
-            metricKey -> {
-              AtomicDouble holder = new AtomicDouble(epochSeconds);
-              Gauge gauge =
-                  Gauge.builder(
-                          "certalert_certificate_expiration_seconds", holder, AtomicDouble::get)
-                      .description("Certificate expiration time in epoch seconds")
-                      .tags(
-                          "certificate_name", certInfo.getName(),
-                          "alias", certInfo.getAlias(),
-                          "path", certInfo.getPath(),
-                          "type", certInfo.getType())
-                      .register(meterRegistry);
-              return new MetricState(holder, gauge);
-            })
-        .holder()
-        .set(epochSeconds);
-
-    certDaysRemainingMetrics
-        .computeIfAbsent(
-            identity,
-            metricKey -> {
-              AtomicDouble holder = new AtomicDouble(daysRemaining);
-              Gauge gauge =
-                  Gauge.builder("certalert_certificate_days_remaining", holder, AtomicDouble::get)
-                      .description("Days until certificate expiration")
-                      .tags(
-                          "certificate_name", certInfo.getName(),
-                          "alias", certInfo.getAlias(),
-                          "path", certInfo.getPath(),
-                          "type", certInfo.getType())
-                      .register(meterRegistry);
-              return new MetricState(holder, gauge);
-            })
-        .holder()
-        .set(daysRemaining);
+    removeInactive(certValidityMetrics, active);
+    removeInactive(certExpirationMetrics, expiring);
+    removeInactive(certDaysRemainingMetrics, expiring);
   }
 
-  /** Publishes or updates the validity metric for a given certificate. */
-  private void publishValidity(CertificateInfo certInfo) {
-    CertificateIdentity identity = CertificateIdentity.from(certInfo);
-    double validityValue = certInfo.getStatus() == CertificateInfo.Status.VALID ? 0 : 1;
-
-    certValidityMetrics
-        .computeIfAbsent(
-            identity,
-            metricKey -> {
-              AtomicDouble holder = new AtomicDouble(validityValue);
-              Gauge gauge =
-                  Gauge.builder("certalert_certificate_validity", holder, AtomicDouble::get)
-                      .description("Indicates if a certificate is valid (0 = valid, 1 = invalid)")
-                      .tags(
-                          "certificate_name", certInfo.getName(),
-                          "alias", certInfo.getAlias(),
-                          "path", certInfo.getPath(),
-                          "type", certInfo.getType())
-                      .register(meterRegistry);
-              return new MetricState(holder, gauge);
-            })
-        .holder()
-        .set(validityValue);
+  /** Both expiry gauges are derived from the same timestamp. */
+  private void publishExpiration(CertificateIdentity id, Instant expiration, Instant now) {
+    update(
+        certExpirationMetrics,
+        id,
+        "certalert_certificate_expiration_seconds",
+        "Certificate expiration time in epoch seconds",
+        expiration.getEpochSecond());
+    double days = Duration.between(now, expiration).toSeconds() / 86400.0;
+    update(
+        certDaysRemainingMetrics,
+        id,
+        "certalert_certificate_days_remaining",
+        "Days until certificate expiration",
+        days);
   }
 
-  /** Removes metrics that do not belong to certificates observed during this collection cycle. */
-  private void removeMetricsForMissingCertificates(Collection<CertificateInfo> activeCertificates) {
-    Set<CertificateIdentity> activeKeys =
-        activeCertificates.stream().map(CertificateIdentity::from).collect(Collectors.toSet());
-    Set<CertificateIdentity> expiringKeys =
-        activeCertificates.stream()
-            .filter(certInfo -> certInfo.getNotAfter() != null)
-            .map(CertificateIdentity::from)
-            .collect(Collectors.toSet());
+  /** Registers each gauge once and updates its strongly referenced value on later polls. */
+  private void update(
+      Map<CertificateIdentity, MetricState> states,
+      CertificateIdentity id,
+      String name,
+      String description,
+      double value) {
+    MetricState state = states.computeIfAbsent(id, key -> register(key, name, description, value));
+    state.holder().set(value);
+  }
 
-    removeInactive(certValidityMetrics, activeKeys);
-    removeInactive(certExpirationMetrics, expiringKeys);
-    removeInactive(certDaysRemainingMetrics, expiringKeys);
+  /** All certificate gauges use the same identity labels. */
+  private MetricState register(
+      CertificateIdentity id, String name, String description, double value) {
+    AtomicDouble holder = new AtomicDouble(value);
+    Gauge gauge =
+        Gauge.builder(name, holder, AtomicDouble::get)
+            .description(description)
+            .tags(
+                "certificate_name",
+                id.name(),
+                "alias",
+                id.alias(),
+                "path",
+                id.path(),
+                "type",
+                id.type())
+            .register(meterRegistry);
+    return new MetricState(holder, gauge);
   }
 
   /** Removes gauges whose certificate identities are absent from the provided active set. */
   private void removeInactive(
-      ConcurrentMap<CertificateIdentity, MetricState> metricStates,
-      Set<CertificateIdentity> activeKeys) {
+      Map<CertificateIdentity, MetricState> metricStates, Set<CertificateIdentity> activeKeys) {
     metricStates
         .entrySet()
         .removeIf(entry -> {

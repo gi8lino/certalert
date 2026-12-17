@@ -37,7 +37,8 @@ class CertificateMetricsPublisherTest {
         .type("pem")
         .alias("default")
         .notAfter(notAfter)
-        .status(CertificateInfo.Status.VALID)
+        .status(
+            notAfter == null ? CertificateInfo.Status.LOAD_FAILED : CertificateInfo.Status.VALID)
         .build();
   }
 
@@ -47,5 +48,23 @@ class CertificateMetricsPublisherTest {
 
   private io.micrometer.core.instrument.Gauge daysRemainingGauge(SimpleMeterRegistry registry) {
     return registry.find("certalert_certificate_days_remaining").gauge();
+  }
+
+  @Test
+  void removesOnlyExpiryGaugesDuringFailureAndRestoresThemOnRecovery() {
+    var registry = new SimpleMeterRegistry();
+    var publisher = new CertificateMetricsPublisher(registry);
+    var valid = certificate(Instant.ofEpochSecond(2000));
+    publisher.publish(List.of(valid));
+    var validity = registry.get("certalert_certificate_validity").gauge();
+
+    publisher.publish(List.of(certificate(null)));
+    assertThat(validity.value()).isEqualTo(1);
+    assertThat(registry.getMeters()).containsExactly(validity);
+
+    publisher.publish(List.of(valid));
+    assertThat(validity.value()).isZero();
+    assertThat(expirationGauge(registry).value()).isEqualTo(2000);
+    assertThat(registry.getMeters()).hasSize(3);
   }
 }
