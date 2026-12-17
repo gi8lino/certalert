@@ -172,6 +172,10 @@
       .toolbar input {
         flex: 1;
       }
+      details { margin-top: .35rem; white-space: normal; max-width: 36rem; }
+      summary { cursor: pointer; font-weight: 600; }
+      dt { font-weight: 600; margin-top: .5rem; }
+      dd { margin: .1rem 0; overflow-wrap: anywhere; }
     </style>
   </head>
 
@@ -219,7 +223,27 @@
             </td>
             <td th:text="${cert.type}"></td>
             <td th:text="${cert.alias}"></td>
-            <td th:text="${cert.subject}"></td>
+            <td th:attr="data-subject=${cert.subject}">
+              <span th:text="${cert.subject}"></span>
+              <details th:if="${cert.metadata != null}" th:with="m=${cert.metadata}">
+                <summary>Certificate details</summary>
+                <dl>
+                  <th:block th:if="${cert.chainLength != null}">
+                    <dt>Chain position</dt><dd th:text="|${cert.chainIndex + 1} of ${cert.chainLength}|"></dd>
+                  </th:block>
+                  <dt>Issuer</dt><dd th:text="${m.issuer}"></dd>
+                  <dt>Serial (hex)</dt><dd th:text="${m.serialNumber}"></dd>
+                  <dt>SHA-256</dt><dd><code th:text="${m.sha256Fingerprint}"></code></dd>
+                  <dt>Signature</dt><dd th:text="${m.signatureAlgorithm}"></dd>
+                  <dt>Public key</dt><dd><span th:text="${m.publicKeyAlgorithm}"></span> <span th:if="${m.publicKeyBits != null}" th:text="|${m.publicKeyBits} bits|"></span></dd>
+                  <dt>Certificate authority</dt><dd th:text="${m.certificateAuthority}"></dd>
+                  <dt>Self-signed</dt><dd th:text="${m.selfSigned}"></dd>
+                  <dt>Alternative names</dt><dd th:text="${#strings.listJoin(m.alternativeNames, ', ')}"></dd>
+                  <dt>Key usage</dt><dd th:text="${#strings.listJoin(m.keyUsage, ', ')}"></dd>
+                  <dt>Extended usage</dt><dd th:text="${#strings.listJoin(m.extendedKeyUsage, ', ')}"></dd>
+                </dl>
+              </details>
+            </td>
             <td th:attr="data-time=${cert.notBeforeSeconds}" th:text="${cert.notBeforeFormatted}"></td>
             <td th:attr="data-time=${cert.expirySeconds}" th:text="${cert.expiryDateFormatted}"></td>
             <td th:attr="data-time=${cert.expirySeconds}" th:text="${cert.timeRemaining}"></td>
@@ -245,7 +269,7 @@
         const b = right.dataset.time;
         // Keep unavailable dates last in either direction.
         if (a === undefined && b === undefined) {
-          return direction * collator.compare(left.textContent.trim(), right.textContent.trim());
+          return direction * collator.compare(left.dataset.subject ?? left.textContent.trim(), right.dataset.subject ?? right.textContent.trim());
         }
         if (a === undefined) return 1;
         if (b === undefined) return -1;

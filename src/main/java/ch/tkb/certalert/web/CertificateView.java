@@ -11,6 +11,9 @@ public record CertificateView(
     String type, // Certificate type (PEM, CRT, etc.)
     String alias, // Keystore alias
     String subject, // Subject DN or error message
+    ch.tkb.certalert.model.CertificateMetadata metadata,
+    Integer chainIndex,
+    Integer chainLength,
     Long notBeforeSeconds, // Numeric sort key independent of the configured date format
     Long expirySeconds, // Sort key for both expiry and remaining time
     String notBeforeFormatted, // Formatted notBefore date
